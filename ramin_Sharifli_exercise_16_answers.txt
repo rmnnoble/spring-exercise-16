@@ -1,0 +1,79 @@
+Exercise 16 - First two Spring Framework apps
+Author: Ramin Sharifli
+
+TASK 1 - first-project-java-spring
+
+The project was created with Maven, Java, Spring Boot, with the dependencies Spring Web and Thymeleaf.
+HelloController is marked with @Controller. The method hello() is mapped to "/" with @GetMapping and marked with
+@ResponseBody, so the returned String is written directly to the HTTP response body instead of being treated as
+the name of a view. The method greeting() is mapped to "/greeting", takes the optional request parameter "name"
+(default "World"), puts it in the Model and returns the view name "greeting". Thymeleaf finds templates/greeting.html,
+inserts the value of ${name} and the page is returned to the browser together with the image static/images/vistula.png.
+
+TASK 2 - First-Rest-Api-Spring
+
+Packages and stereotypes
+- api: ProductController (@RestController), request and response classes
+- domain: Product (entity)
+- repository: ProductRepository (@Repository)
+- service: ProductService (@Service), business logic
+- support: ProductMapper (@Component), ProductExceptionSupplier, ProductExceptionAdvisor (@ControllerAdvice)
+
+POST /api/v1/products
+The request body is converted by Spring (@RequestBody) to ProductRequest. The controller calls ProductService.create().
+The service uses ProductMapper to change ProductRequest to Product, saves it with the repository and maps the saved
+Product to ProductResponse. The controller wraps it in ResponseEntity with status 201 Created.
+
+GET /api/v1/products/{id}
+The id is taken from the path with @PathVariable. The service calls findById(). The repository returns an Optional,
+so a missing product is not a null. If the product exists it is returned with status 200. If not, orElseThrow()
+throws ProductNotFoundException.
+
+Exception handling
+ProductNotFoundException has the message "Product with %d not found". ProductExceptionSupplier returns the exception
+as a Supplier. ProductExceptionAdvisor is marked with @ControllerAdvice and catches this exception, logs it and
+returns ErrorMessageResponse with the status 404 Not Found, instead of the default 500 Internal Server Error.
+
+PUT /api/v1/products/{id}
+The body is read as UpdateProductRequest (it extends ProductRequest and adds the id). The service finds the product
+(or throws the exception), ProductMapper copies the new name into the product, the repository saves it and the
+updated product is returned with status 200. In the in-memory version setId() handles two cases: if the object
+has an id it replaces the old one in the map, if not a new id is generated.
+
+GET /api/v1/products
+The service takes all products from the repository, maps them with stream().map() to ProductResponse and collects
+them to a list. An empty database gives an empty list, so no exception handling is needed. Status 200.
+
+DELETE /api/v1/products/{id}
+The service first checks that the product exists (otherwise the 404 is returned) and then calls deleteById().
+The controller returns status 204 No Content.
+
+Swagger
+The springdoc-openapi-starter-webmvc-ui dependency was added. The documentation is available at
+/swagger-ui/index.html (and /swagger-ui.html) and the json version at /v3/api-docs. @OpenAPIDefinition on the main
+class sets the title, version and description, @Operation on the controller methods sets the summaries.
+
+Database (H2 + Spring Data JPA + Hibernate)
+application.properties enables the H2 console on /console/ and sets the datasource url to jdbc:h2:mem:testdb, so
+the database is kept only in memory while the application is running. The logging level of org.hibernate.SQL is
+DEBUG, so the SQL queries are visible in the console. Product became an entity: @Entity(name = "products"),
+@Id and @GeneratedValue on the id, and a constructor without parameters (required by Hibernate). Hibernate created
+the table PRODUCTS with ID (BIGINT, primary key) and NAME (VARCHAR 255), which can be seen in the H2 console.
+The old HashMap repository was kept as OldProductRepository.
+
+Question from slide 62
+How is it possible that ProductService does not throw errors if it uses methods which are not implemented in
+ProductRepository?
+
+ProductRepository is an interface that extends JpaRepository<Product, Long>. JpaRepository (through
+CrudRepository and PagingAndSortingRepository) already declares the methods save, findById, findAll, deleteById
+and others, so the compiler finds them and the code compiles. There is no class that implements them in our
+project. When the application starts, Spring Data JPA looks for interfaces that extend its repository interfaces
+and creates a proxy object that implements the interface at runtime (the implementation is SimpleJpaRepository,
+which uses Hibernate and the EntityManager). This proxy is registered as a bean and injected into ProductService
+through the constructor.
+
+Final test (Swagger / H2 console)
+Products were created with POST, read with GET, updated with PUT, deleted with DELETE, and the results were checked
+in the H2 console with: SELECT * FROM PRODUCTS. Requests with an id that does not exist return 404 with the message
+"Product with <id> not found".
